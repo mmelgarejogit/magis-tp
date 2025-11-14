@@ -7,7 +7,7 @@ const config = {
   user: process.env.MSSQL_USER,
   password: process.env.MSSQL_PASSWORD,
   authentication: {
-    type: process.env.MSSQL_USER === '.' ? 'ntlm' : 'default'
+    type: 'default'
   },
   options: {
     encrypt: false,
