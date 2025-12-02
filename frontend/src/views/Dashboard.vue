@@ -24,7 +24,7 @@
             <h3>💰 Saldo Actual</h3>
           </div>
           <div class="card-body">
-            <p class="amount">${{ user.saldo.toFixed(2) }}</p>
+            <p class="amount">Gs{{ user.saldo.toFixed(2) }}</p>
           </div>
         </div>
 
