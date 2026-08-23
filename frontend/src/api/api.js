@@ -1,6 +1,8 @@
 import axios from 'axios'
 
-const API_URL = 'http://localhost:5000/api'
+// Configurable por entorno: en Docker y en producción el backend no vive en
+// localhost. Antes esta constante estaba fija y VITE_API_URL se ignoraba.
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
 const apiClient = axios.create({
   baseURL: API_URL,

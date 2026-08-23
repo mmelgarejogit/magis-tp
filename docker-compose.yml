@@ -1,39 +1,47 @@
-version: '3.8'
-
+# Los valores sensibles salen de un archivo .env en la raíz (ver .env.example).
+# Antes estaban escritos acá y quedaban versionados en el repositorio.
 services:
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2019-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
-      SA_PASSWORD: "YourPassword123"
       ACCEPT_EULA: "Y"
-      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: ${MSSQL_PASSWORD:?definí MSSQL_PASSWORD en .env}
+      MSSQL_PID: Developer
     ports:
       - "1433:1433"
     volumes:
       - sqlserver_data:/var/opt/mssql
-    networks:
-      - magys-network
+    # El backend fallaba al arrancar porque SQL Server tarda ~20s en aceptar
+    # conexiones y depends_on solo espera a que el contenedor exista.
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [magys-network]
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "5000:5000"
+      - "${PORT:-5000}:5000"
     environment:
       PORT: 5000
+      NODE_ENV: ${NODE_ENV:-development}
       MSSQL_SERVER: sqlserver
-      MSSQL_DATABASE: magis_db
+      MSSQL_DATABASE: ${MSSQL_DATABASE:-magis_db}
       MSSQL_USER: sa
-      MSSQL_PASSWORD: "YourPassword123"
-      JWT_SECRET: "your_jwt_secret_key_here"
-      NODE_ENV: "development"
+      MSSQL_PASSWORD: ${MSSQL_PASSWORD:?definí MSSQL_PASSWORD en .env}
+      JWT_SECRET: ${JWT_SECRET:?definí JWT_SECRET en .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     depends_on:
-      - sqlserver
-    networks:
-      - magys-network
+      sqlserver:
+        condition: service_healthy
     volumes:
       - ./backend/src:/app/src
+    networks: [magys-network]
 
   frontend:
     build:
@@ -42,13 +50,12 @@ services:
     ports:
       - "3000:3000"
     environment:
-      VITE_API_URL: "http://localhost:5000/api"
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:5000/api}
     depends_on:
       - backend
-    networks:
-      - magys-network
     volumes:
       - ./frontend/src:/app/src
+    networks: [magys-network]
 
 volumes:
   sqlserver_data:
