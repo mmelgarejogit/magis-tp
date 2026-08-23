@@ -1,13 +1,14 @@
 const express = require('express');
-const { authMiddleware } = require('../middleware/auth');
+const { crearAuthMiddleware } = require('../middleware/auth');
+const { asyncHandler } = require('../utils/asyncHandler');
 const { sendMessage, getChatHistory } = require('../controllers/chatController');
 
-const router = express.Router();
+module.exports = (config) => {
+  const router = express.Router();
+  router.use(crearAuthMiddleware(config));
 
-// Todas las rutas requieren autenticación
-router.use(authMiddleware);
+  router.post('/mensaje', asyncHandler(sendMessage));
+  router.get('/historial', asyncHandler(getChatHistory));
 
-router.post('/mensaje', sendMessage);
-router.get('/historial', getChatHistory);
-
-module.exports = router;
+  return router;
+};

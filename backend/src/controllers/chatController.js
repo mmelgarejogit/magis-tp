@@ -1,47 +1,23 @@
-const { aiEngine } = require('../ai/aiEngine');
+const { ruleEngine } = require('../services/ruleEngine');
+const chat = require('../repositories/chatRepository');
+const { AppError } = require('../utils/AppError');
 
-// Enviar mensaje al chat
 const sendMessage = async (req, res) => {
-  try {
-    const userId = req.userId;
-    const { mensaje } = req.body;
+  const { mensaje } = req.body;
 
-    if (!mensaje || mensaje.trim().length === 0) {
-      return res.status(400).json({ error: 'El mensaje no puede estar vacío' });
-    }
-
-    // Obtener respuesta de la IA
-    const respuestaIA = aiEngine.findResponse(mensaje);
-
-    // Guardar mensaje en la BD
-    await aiEngine.saveMessage(userId, mensaje, respuestaIA);
-
-    res.json({
-      userMessage: mensaje,
-      aiResponse: respuestaIA,
-      timestamp: new Date()
-    });
-
-  } catch (error) {
-    console.error('Error en sendMessage:', error);
-    res.status(500).json({ error: 'Error interno del servidor' });
+  if (typeof mensaje !== 'string' || mensaje.trim() === '') {
+    throw new AppError('El mensaje no puede estar vacío', 400);
   }
+
+  const respuesta = ruleEngine.responder(mensaje);
+  await chat.guardarMensaje(req.userId, mensaje, respuesta);
+
+  res.json({ userMessage: mensaje, aiResponse: respuesta, timestamp: new Date() });
 };
 
-// Obtener historial de chat
 const getChatHistory = async (req, res) => {
-  try {
-    const userId = req.userId;
-    const limit = req.query.limit || 20;
-
-    const history = await aiEngine.getConversationHistory(userId, parseInt(limit));
-
-    res.json({ historial: history });
-
-  } catch (error) {
-    console.error('Error en getChatHistory:', error);
-    res.status(500).json({ error: 'Error interno del servidor' });
-  }
+  const limite = Math.min(Number(req.query.limit) || 20, 100);
+  res.json({ historial: await chat.obtenerHistorial(req.userId, limite) });
 };
 
 module.exports = { sendMessage, getChatHistory };

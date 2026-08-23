@@ -1,21 +1,25 @@
 const jwt = require('jsonwebtoken');
+const { AppError } = require('../utils/AppError');
 
-const authMiddleware = (req, res, next) => {
+// Fábrica en vez de módulo suelto: recibe la config validada en el arranque, en
+// lugar de leer process.env en cada petición.
+const crearAuthMiddleware = (config) => (req, res, next) => {
+  const cabecera = req.headers.authorization || '';
+  const [esquema, token] = cabecera.split(' ');
+
+  if (esquema !== 'Bearer' || !token) {
+    return next(new AppError('Token no proporcionado', 401));
+  }
+
   try {
-    const token = req.headers.authorization?.split(' ')[1];
-
-    if (!token) {
-      return res.status(401).json({ error: 'Token no proporcionado' });
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = decoded.userId;
-    req.userEmail = decoded.email;
-
+    const payload = jwt.verify(token, config.jwtSecret);
+    req.userId = payload.userId;
+    req.userEmail = payload.email;
     next();
   } catch (error) {
-    return res.status(401).json({ error: 'Token inválido' });
+    const expirado = error.name === 'TokenExpiredError';
+    next(new AppError(expirado ? 'Token expirado' : 'Token inválido', 401));
   }
 };
 
-module.exports = { authMiddleware };
+module.exports = { crearAuthMiddleware };

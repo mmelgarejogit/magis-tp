@@ -1,5 +1,7 @@
 const express = require('express');
-const { authMiddleware } = require('../middleware/auth');
+const { body } = require('express-validator');
+const { crearAuthMiddleware } = require('../middleware/auth');
+const { asyncHandler } = require('../utils/asyncHandler');
 const {
   getUserData,
   performTransaction,
@@ -7,14 +9,18 @@ const {
   addBalance
 } = require('../controllers/userController');
 
-const router = express.Router();
+module.exports = (config) => {
+  const router = express.Router();
+  router.use(crearAuthMiddleware(config));
 
-// Todas las rutas requieren autenticación
-router.use(authMiddleware);
+  const validarMonto = [
+    body('monto').isFloat({ gt: 0 }).withMessage('El monto debe ser mayor a cero')
+  ];
 
-router.get('/datos', getUserData);
-router.get('/transacciones', getTransactionHistory);
-router.post('/transaccion', performTransaction);
-router.post('/agregar-saldo', addBalance);
+  router.get('/datos', asyncHandler(getUserData));
+  router.get('/transacciones', asyncHandler(getTransactionHistory));
+  router.post('/transaccion', validarMonto, asyncHandler(performTransaction));
+  router.post('/agregar-saldo', validarMonto, asyncHandler(addBalance));
 
-module.exports = router;
+  return router;
+};

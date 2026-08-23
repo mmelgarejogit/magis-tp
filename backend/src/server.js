@@ -1,54 +1,38 @@
-const express = require('express');
-const cors = require('cors');
 require('dotenv').config();
 
-const { connectDB } = require('./config/database');
-const { initDatabase } = require('./config/initDB');
-const { aiEngine } = require('./ai/aiEngine');
+const { cargarConfig } = require('./config/env');
+const { connectDB, closeDB } = require('./config/database');
+const { crearEsquema } = require('./db/schema');
+const { ruleEngine } = require('./services/ruleEngine');
+const { crearApp } = require('./app');
 
-const authRoutes = require('./routes/authRoutes');
-const userRoutes = require('./routes/userRoutes');
-const chatRoutes = require('./routes/chatRoutes');
+const iniciar = async () => {
+  const config = cargarConfig();
 
-const app = express();
+  await connectDB(config.db);
+  console.log('✓ Conectado a SQL Server');
 
-// Middleware
-app.use(cors());
-app.use(express.json());
+  await crearEsquema();
+  const reglas = await ruleEngine.cargar();
+  console.log(`✓ Motor de reglas cargado (${reglas} reglas)`);
 
-// Rutas
-app.use('/api/auth', authRoutes);
-app.use('/api/user', userRoutes);
-app.use('/api/chat', chatRoutes);
+  const servidor = crearApp(config).listen(config.puerto, () => {
+    console.log(`✓ Servidor escuchando en http://localhost:${config.puerto}`);
+  });
 
-// Ruta de prueba
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'OK', mensaje: 'Backend funcionando correctamente' });
-});
+  // Cierra el pool antes de salir para no dejar conexiones colgadas en la BD.
+  const apagar = async (senal) => {
+    console.log(`\n${senal} recibido, cerrando...`);
+    servidor.close();
+    await closeDB();
+    process.exit(0);
+  };
 
-// Iniciar servidor
-const PORT = process.env.PORT || 5000;
-
-const startServer = async () => {
-  try {
-    // Conectar a la BD
-    await connectDB();
-
-    // Inicializar BD
-    await initDatabase();
-
-    // Inicializar IA
-    await aiEngine.init();
-
-    app.listen(PORT, () => {
-      console.log(`\n✓ Servidor ejecutándose en puerto ${PORT}`);
-      console.log(`✓ Acceso: http://localhost:${PORT}`);
-    });
-
-  } catch (error) {
-    console.error('Error al iniciar servidor:', error);
-    process.exit(1);
-  }
+  process.on('SIGTERM', () => apagar('SIGTERM'));
+  process.on('SIGINT', () => apagar('SIGINT'));
 };
 
-startServer();
+iniciar().catch((error) => {
+  console.error('No se pudo iniciar el servidor:', error.message);
+  process.exit(1);
+});
